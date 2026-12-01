@@ -60,6 +60,9 @@ java -jar target/cir-numerical-precision-lab.jar fdstudy config/standard.propert
 java -jar target/cir-numerical-precision-lab.jar methodstudy config/standard.properties
 # smaller: methodstudy.paths=500,4000 methodstudy.replications=8 methodstudy.sources=EXACT
 
+# long contract: 40-year bond callable at par after 20/25/30/35 years (all commands work with this config)
+java -jar target/cir-numerical-precision-lab.jar compare config/long40.properties
+
 # one-factor series (no Cartesian products); "a+b" sets several keys to the same value
 java -jar target/cir-numerical-precision-lab.jar sensitivity config/standard.properties decimal.precision 16,20,34,50,64,100
 java -jar target/cir-numerical-precision-lab.jar sensitivity config/standard.properties "simulation.paths+valuation.paths" 1000,4000,16000

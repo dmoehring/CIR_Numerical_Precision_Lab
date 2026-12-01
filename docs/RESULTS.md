@@ -282,6 +282,117 @@ Findings:
    spread, and it measured the value in the discretised model rather than in the continuous model.
 7. All effects here (1e-5 ... 1e-2) are 8-11 orders of magnitude above the double-vs-BigDecimal effect (1e-13).
 
+## 6c. Long contract and longer Euler step series (`results/run_long40.sh`)
+
+**Contract `config/long40.properties`:** 40-year 4% annual bond on 100, callable at par after 20, 25, 30, 35 years
+(Bermudan call, K = 100); model unchanged. 420 Euler steps per path at 12 steps/year.
+
+| quantity | value | run |
+|---|---|---|
+| exact price (quadrature, settings variation < 1e-15) | 1.0880833013 | `20261127-174130-166-fdstudy-long40` |
+| FD default scheme, Richardson (2000/4000) minus quadrature | +2.2e-10 (error ratios 4.00) | same |
+| exact boundaries `r*` e1..e3 / `B = K` at e4 | 0.028873, 0.030186, 0.032811 / 0.038868 | same |
+| `V_dec - V_dbl`, out-of-sample, clusters K = 20, 10 000 + 10 000 paths | 6.5e-14 (8.5e-12 SE) | `20261127-173935-275-compare-long40-research` |
+| decision differences / cluster switches (Mode B) | 0 / 0 | same |
+| `LOG_DIFFERENCE` -> `LOG1P_RATIO`, 1 000 paths | 6.7e-14 -> 3.7e-14 (cluster) | `20261127-174059-021-sensitivity-zerobond.form-long40` |
+
+The log1p form gains only a factor 1.8 here (5-year contract: 4.9): the relative error of the discount factors grows
+to 3.6e-15 over 35 years (5-year contract: <= 2e-16), so the zero-bond formula is no longer the only relevant
+double error source.
+
+**Method study, long contract** (`20261127-174858-456-methodstudy-long40`, 4 480 rules in 430 s), mean policy loss,
+exact training paths:
+
+| N | best clusters | best LSM | factor |
+|---|---|---|---|
+| 250 | 2.1e-3 (K = 5) | 6.0e-4 (degree 2, ALL) | 3.5 |
+| 1 000 | 5.3e-4 (K = 5) | 1.3e-4 (degree 2, ALL) | 4.1 |
+| 4 000 | 1.2e-4 (K = 5) | 2.5e-5 (degree 2, ALL) | 4.6 |
+| 16 000 | 4.3e-5 (K = 5) | 6.6e-6 (degree 2, ALL) | 6.5 |
+
+The ranking of section 6b holds (best LSM 3.5-6.5x below the best clusters), but the best variants differ: LSM on
+ALL paths wins at every N (5-year contract: ITM from 4 000 paths), and K = 5 stays the best cluster count. Euler
+training paths (12 steps/year) raise the best loss at 16 000 paths by a factor 4 (2.7e-5 vs 6.6e-6; 5-year
+contract: factor 2).
+
+**Euler step series up to 1 008 steps/year** (coupled increments, base 1 008/year, 20 000 + 20 000 paths;
+`20261127-174457-861-reference-standard-steps1008`, `20261127-174544-979-reference-long40`). Out-of-sample cluster
+price at n steps minus the price at 1 008 steps on the same Brownian paths:
+
+| steps/year | 5-year contract | 40-year contract |
+|---|---|---|
+| 4 | +7.5e-2 | +4.5e-2 |
+| 12 | +2.6e-2 | +1.4e-2 |
+| 36 | +6.1e-3 | +4.6e-3 |
+| 84 | +1.5e-3 | +1.6e-3 |
+| 252 | +1.5e-3 | -0.6e-3 |
+
+The 1 008-step prices themselves lie +1.1e-2 (5 years, SE 9.6e-3) and +8.7e-3 (40 years, SE 5.3e-3) above the exact
+prices: Monte Carlo noise of this sample, shared by all step counts (with base 252 instead of 1 008, i.e. other
+random numbers, section 6 found +2.1e-3 at 252 steps). The discretisation error falls roughly linearly in the step
+size; from about 84 steps/year it is below the Monte Carlo error at 20 000 paths, finer grids only cost run time.
+For these contracts exact simulation at the exercise dates (`ExactPathGenerator`) needs no time steps at all.
+
+## 6d. Cluster-count scan K = 3 ... 200 (`...methodstudy-standard-kscan`, `...methodstudy-long40-kscan`)
+
+`methodstudy` with exact training paths, N = 2 500 / 10 000 / 40 000, 40 seeds, `cluster.minPathsPerCluster=1`,
+K = 3, 5, 7, 10, 15, 20, 30, 50, 100, 200 plus LSM degree 2 (ALL, ITM); 1 440 rules per contract (161 s / 121 s).
+Mean policy loss (log: `results/logs/kscan-standard.txt`, `results/logs/kscan-long40.txt`):
+
+| K | 5 y, 10 000 | 5 y, 40 000 | 40 y, 10 000 | 40 y, 40 000 |
+|---|---|---|---|---|
+| 3 | 1.8e-3 | 1.3e-3 | 7.9e-5 | 7.3e-5 |
+| 5 | 2.2e-3 | 2.0e-3 | 6.3e-5 | 3.1e-5 |
+| 7 | 1.8e-3 | 1.6e-3 | **5.6e-5** | **1.5e-5** |
+| 10 | **4.6e-4** | 2.2e-4 | 9.4e-5 | 2.1e-5 |
+| 15 | 4.9e-4 | **1.6e-4** | 1.3e-4 | 3.1e-5 |
+| 20 | 5.6e-4 | 1.8e-4 | 1.6e-4 | 4.2e-5 |
+| 30 | 7.6e-4 | 2.0e-4 | 2.5e-4 | 6.5e-5 |
+| 50 | 1.2e-3 | 2.5e-4 | 4.1e-4 | 1.0e-4 |
+| 100 | 2.6e-3 | 5.4e-4 | 8.9e-4 | 2.3e-4 |
+| 200 | 4.9e-3 | 1.1e-3 | 1.7e-3 | 4.0e-4 |
+| best LSM | 4.6e-5 (ITM) | 1.8e-5 (ITM) | 1.0e-5 (ALL) | 2.6e-6 (ALL) |
+
+* Large K loses through variance: with K = 100 at 10 000 paths (100 paths per cluster) the exercise set is not a
+  single threshold at 81% (5 y) / 68% (40 y) of the dates, and the loss is 5.6x / 16x that of the best K.
+* The optimum is K ~ 7-15 and grows slowly with N (5 y: 10 -> 15 from 10 000 to 40 000 paths; at 2 500 paths:
+  K = 10 for 5 y, K = 3 for 40 y).
+* Very small K do not converge (5 y: K = 3/5/7 stay at 1.3e-3 ... 2.0e-3 at 40 000 paths) and depend erratically on
+  K, i.e. on where the cluster edges fall relative to the true boundary.
+* Even the best K in hindsight stays 5-10x behind the best LSM configuration.
+
+## 6e. Euler vs exact sampling: decomposition of the discretisation error (2026-12-01)
+
+One-off analysis program (not part of the repository): European calls at each exercise date and the zero bond to
+the last date, Euler full truncation on coarse grids and on a fine grid (1 008 steps/year) driven by the **same**
+Brownian path; 20 000 paths (5 y) / 10 000 paths (40 y). Paired differences coarse minus fine, split into the
+**state** error (coarse Euler state vs fine state sampled at the coarse grid, both with the rectangle rule) and the
+**integration** error of `int r dt` (fine state, coarse rectangle rule vs fine rule).
+
+| 12 steps/year | European calls (per date) | zero bond P(0, 4) / P(0, 35) |
+|---|---|---|
+| state error, 5 y | +4.1e-3 ... +6.7e-3 | -1.9e-4 |
+| integration error (rectangle), 5 y | -2.1e-4 ... -5.3e-4 | +2.9e-4 |
+| state error, 40 y | +3.6e-3 (e4) ... +7.9e-3 (e1) | -7.8e-5 |
+| integration error (rectangle), 40 y | -1.4e-4 ... -2.4e-4 | +9.8e-5 |
+
+* Both are systematic first-order errors (they fall ~3x per factor 3 in steps and do not fall with more paths).
+* For options the state error dominates (> 90% of the absolute contributions); the integration error has the
+  opposite sign. The trapezoidal rule therefore barely changes option prices (12 steps, 5 y, e1: +5.65e-3 -> +6.19e-3).
+* For the zero bond the two errors nearly cancel (35 y, 84 steps: total -7e-8), so a zero-bond test alone hides the
+  Euler error.
+* Exact sampling has neither: the state is drawn from its exact law, and discounting is analytic through the
+  numeraire `P(t, S)`. Checked for bias with 32 fresh seed sets x 4M paths (long contract, `E^S[r_35]`): combined
+  z = +0.2, spread of z 1.09. (An apparent -1.4e-4 relative shift at e4 on a handful of seed sets did not survive
+  this test; samplers checked separately: gamma and noncentral chi-square means to 2.5e-5 relative with 4e8 draws.)
+
+**Which experiments use which paths.** Exact training paths are used only in `methodstudy` (source EXACT, alongside
+source EULER with 12 steps/year) and in the cluster-count scan (EXACT only). All precision runs (`compare`,
+`sensitivity`, `portfolio`, JMH), the Euler step series and the first price-based method comparison use Euler
+paths with 12 steps/year for training and Monte Carlo valuation. The double-vs-BigDecimal comparison needs a
+branch-free path construction in both arithmetics, which the Euler scheme provides; the exact sampler uses
+rejection sampling (gamma variables), whose branches could differ between arithmetics.
+
 ## 7. Further sensitivity results (out-of-sample, cluster, 1 000 paths unless stated)
 
 | factor | values | precision effect `Delta V` | remark |
